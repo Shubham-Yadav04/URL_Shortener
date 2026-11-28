@@ -57,11 +57,14 @@ class UrlFlowUnitTests {
         secret.setAccessible(true);
         secret.set(jwtService, "unit-test-secret-with-more-than-32-bytes");
 
-        String accessToken = jwtService.generateToken("person@example.com", 60_000);
+        String accessToken = jwtService.generateToken("person@example.com", 60_000, "access");
         assertEquals("person@example.com", jwtService.extractEmail(accessToken));
         assertTrue(jwtService.isValidToken(accessToken, "person@example.com"));
+        assertTrue(jwtService.isValidToken(accessToken, "person@example.com", "access"));
+        assertFalse(jwtService.isValidToken(accessToken, "person@example.com", "refresh"));
 
-        String expiredToken = jwtService.generateToken("person@example.com", -1);
+        String expiredToken = jwtService.generateToken("person@example.com", -1, "access");
         assertThrows(ExpiredJwtException.class, () -> jwtService.extractEmail(expiredToken));
+        assertFalse(jwtService.isValidToken(expiredToken, "person@example.com", "access"));
     }
 }
