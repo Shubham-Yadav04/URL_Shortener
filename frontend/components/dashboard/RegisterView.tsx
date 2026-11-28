@@ -6,7 +6,7 @@ import { Copy, Check, CheckCircle2, QrCode, Lock, Globe, Sparkles, Calendar, Arr
 import { QRCodeSVG } from "qrcode.react";
 import { useAuth, ProjectDetail } from "@/context/AuthContext";
 import axios from "axios";
-import { BACKEND_URL } from "@/lib/backend";
+import { api } from "@/lib/backend";
 
 export default function RegisterView() {
   const { user, setProjectDetail } = useAuth();
@@ -35,9 +35,8 @@ export default function RegisterView() {
     }
     setCodeAvailability("checking");
     try {
-      const response = await axios.get(`${BACKEND_URL}/mapping/short-code/availability`, {
+      const response = await api.get("/mapping/short-code/availability", {
         params: { code: code.trim() },
-        withCredentials: true,
       });
       const available = response.data.available === true;
       setCodeAvailability(available ? "available" : "unavailable");
@@ -83,9 +82,7 @@ export default function RegisterView() {
         expiresAt,
       };
 
-      const response = await axios.post(`${BACKEND_URL}/mapping/shorten`, payload, {
-        withCredentials: true,
-      });
+      const response = await api.post("/mapping/shorten", payload);
       const data = response.data;
       setCreated(data);
 

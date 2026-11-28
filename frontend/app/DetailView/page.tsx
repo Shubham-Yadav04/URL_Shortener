@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import DetailedAnalyticsView from "@/components/dashboard/DetailedAnalyticsView";
-import { BACKEND_URL } from "@/lib/backend";
+import { api } from "@/lib/backend";
 
 interface DetailData {
   projectName?: string;
@@ -22,16 +22,10 @@ function DetailViewContent() {
     const loadDetail = async () => {
       try {
         const [mappingResponse, summaryResponse] = await Promise.all([
-          fetch(`${BACKEND_URL}/mapping/${id}`, { credentials: "include" }),
-          fetch(`${BACKEND_URL}/analytic/summary/${id}`, { credentials: "include" }),
+          api.get(`/mapping/${id}`),
+          api.get(`/analytic/summary/${id}`),
         ]);
-        if (!mappingResponse.ok || !summaryResponse.ok) {
-          throw new Error("Could not load this link's analytics.");
-        }
-        const [mapping, summary] = await Promise.all([
-          mappingResponse.json(),
-          summaryResponse.json(),
-        ]);
+        const [mapping, summary] = [mappingResponse.data, summaryResponse.data];
         setDetail({
           projectName: mapping.projectName,
           longUrl: mapping.longUrl,

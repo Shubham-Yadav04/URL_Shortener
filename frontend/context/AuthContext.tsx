@@ -1,8 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
-import axios from "axios";
-import { BACKEND_URL } from "@/lib/backend";
+import { api } from "@/lib/backend";
 
 interface User {
   userId: string;
@@ -42,9 +41,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const checkAuth = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await axios.get(`${BACKEND_URL}/user/me`, {
-        withCredentials: true,
-      });
+      const response = await api.get("/user/me");
       if (response.status === 200) {
         setUser(response.data);
       } else {
@@ -62,9 +59,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return;
   }
   try{
-    const response = await axios.get(`${BACKEND_URL}/mapping/user`,{
-      withCredentials:true,
-    });
+    const response = await api.get("/mapping/user");
     if(response.status===200){
       setProjectDetail(response.data);
     }else{
@@ -83,7 +78,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
   
   const logout = useCallback(async () => {
-    await axios.post(`${BACKEND_URL}/user/logout`, {}, { withCredentials: true });
+    await api.post("/user/logout");
     setUser(null);
     setProjectDetail([]);
   }, []);

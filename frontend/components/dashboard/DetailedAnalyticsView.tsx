@@ -13,8 +13,7 @@ import {
   BarChart2,
   PieChart,
 } from "lucide-react";
-import axios from "axios";
-import { BACKEND_URL } from "@/lib/backend";
+import { api } from "@/lib/backend";
 
 interface DetailedAnalyticsViewProps {
   urlData: {
@@ -64,15 +63,13 @@ export default function DetailedAnalyticsView({
   useEffect(() => {
     if (!id) return;
 
-    const baseUrl = `${BACKEND_URL}/`;
-
     const fetchAnalyticsData = async () => {
       setLoading(true);
       try {
         const [countryRes, deviceRes, platformRes] = await Promise.all([
-          axios.get<CountryAnalytic[]>(`${baseUrl}mapping/${id}/country/`, { withCredentials: true }).catch(() => ({ data: [] })),
-          axios.get<DeviceAnalytic[]>(`${baseUrl}mapping/${id}/device/`, { withCredentials: true }).catch(() => ({ data: [] })),
-          axios.get<PlatformAnalytic[]>(`${baseUrl}mapping/${id}/platform/`, { withCredentials: true }).catch(() => ({ data: [] })),
+          api.get<CountryAnalytic[]>(`/mapping/${id}/country/`).catch(() => ({ data: [] })),
+          api.get<DeviceAnalytic[]>(`/mapping/${id}/device/`).catch(() => ({ data: [] })),
+          api.get<PlatformAnalytic[]>(`/mapping/${id}/platform/`).catch(() => ({ data: [] })),
         ]);
         setCountryData(countryRes.data || []);
         setDeviceData(deviceRes.data || []);

@@ -6,10 +6,9 @@ import axios from "axios";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { BACKEND_URL } from "@/lib/backend";
+import { api, BACKEND_URL } from "@/lib/backend";
 
 export default function SignupForm() {
-  const backendURL = `${BACKEND_URL}/user/signup`;
   const googleAuthURL = `${BACKEND_URL}/oauth2/authorization/google-login`;
   const router = useRouter();
   const { login } = useAuth();
@@ -38,7 +37,7 @@ export default function SignupForm() {
 
     setIsLoading(true);
     try {
-      const res = await axios.post(backendURL, data, { withCredentials: true });
+      const res = await api.post("/user/signup", data);
       login(res.data);
       router.replace("/dashboard");
     } catch (err: unknown) {

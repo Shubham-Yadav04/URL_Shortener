@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BarChart3, TrendingUp, Calendar } from "lucide-react";
-import { BACKEND_URL } from "@/lib/backend";
+import { api } from "@/lib/backend";
 
 export interface DailyCountDTO {
   day?: string;
@@ -27,19 +27,8 @@ export default function Last7DaysBarGraph({ id, className = "" }: Last7DaysBarGr
       setLoading(true);
       setError(null);
       try {
-        const response = await fetch(`${BACKEND_URL}/analytic/7Day/${id}`, {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          throw new Error(`Request failed: ${response.status}`);
-        }
-
-        const data = await response.json();
+        const response = await api.get<DailyCountDTO[]>(`/analytic/7Day/${id}`);
+        const data = response.data;
         if (Array.isArray(data)) {
           setDailyData(data);
         } else {

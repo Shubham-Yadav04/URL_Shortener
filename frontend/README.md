@@ -15,7 +15,7 @@
 - **Custom & Auto Short Codes**: Generate short links instantaneously for long URLs.
 - **Custom-code availability**: Redis Bloom-filter membership plus an authoritative database uniqueness check.
 - **Optional expiry**: Set an expiry date at creation; expired links return HTTP 410 and no longer redirect.
-- **Unique visitors**: Approximate per-link unique visitor counts use Redis HyperLogLog and store hashed visitor identifiers.
+- **Unique visitors**: Per-link estimated unique browser counts use signed visitor JWTs and Redis HyperLogLog; invalid supplied visitor tokens are replaced and excluded from that request's unique estimate.
 - **QR Code Generation**: Automatically generates crisp SVG QR codes for every shortened URL using ZXing (`com.google.zxing`) and `qrcode.react`.
 - **Link Copy & Share**: One-click link copying to clipboard with visual feedback notifications.
 - **URL Security Options**: Support for password-protected links and custom redirection configurations.
@@ -140,7 +140,7 @@
 
 ### Backend Setup (`Url_Shortener`)
 
-Configure the environment variables listed in [`Url_Shortener/.env.example`](../Url_Shortener/.env.example) before starting the backend. Spring Boot does not load that example file automatically: set those values in your shell or deployment environment. `JWT_SECRET` must be a unique random value of at least 32 bytes. Previously committed database, Redis, OAuth, and signing credentials must be rotated. Google sign-in buttons are available in the frontend; configure valid Google OAuth client credentials and the provider redirect URI on the backend to use them. For cross-site HTTPS deployments set `COOKIE_SECURE=true` and `COOKIE_SAME_SITE=None`, and keep `FRONTEND_ORIGIN` explicit.
+Configure the environment variables listed in [`Url_Shortener/.env.example`](../Url_Shortener/.env.example) before starting the backend. Spring Boot does not load that example file automatically: set those values in your shell or deployment environment. `JWT_SECRET` and `VISITOR_COOKIE_JWT_SECRET` must each be unique random values of at least 32 bytes, and must be different from each other. Previously committed database, Redis, OAuth, and signing credentials must be rotated. Google sign-in buttons are available in the frontend; configure valid Google OAuth client credentials and the provider redirect URI on the backend to use them. For cross-site HTTPS deployments set `COOKIE_SECURE=true` and `COOKIE_SAME_SITE=None`, and keep `FRONTEND_ORIGIN` explicit.
 
 ### Consolidating existing accounts with duplicate emails
 
@@ -151,6 +151,16 @@ psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f .\Url_Shortener\src\main\resource
 ```
 
 For each normalized email, the script keeps the password-enabled account when one exists (otherwise the smallest user ID), moves URL mappings and refresh tokens to that account, unions OAuth providers, removes the duplicate user rows, and creates a case-insensitive unique email index. Existing URL mappings, including duplicate destinations, remain available; the backend prevents creating another mapping for the same account and destination.
+
+### Refresh-token rotation schema
+
+Before deploying the rotating refresh-token flow, apply the additive schema migration (back up the database first):
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f .\Url_Shortener\src\main\resources\db\migration\V2__refresh_token_rotation.sql
+```
+
+The backend hashes existing raw refresh tokens and revokes those legacy sessions during startup; users with an old session must sign in again.
 
 1. **Configure the environment**:
    Use `Url_Shortener/.env.example` as a reference and set its variables in your shell or deployment environment. Spring Boot does not load that example file automatically. At minimum, configure the database, Redis, Kafka, `JWT_SECRET`, `BASE_URL`, `BASE_SHORT_URL`, and `FRONTEND_ORIGIN`. Configure Google OAuth credentials and the provider callback URL to enable Google sign-in.

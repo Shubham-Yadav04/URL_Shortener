@@ -8,7 +8,6 @@ import {
   TrendingUp,
   Plus,
   ArrowRight,
-  ExternalLink,
   Copy,
   Check,
   QrCode,
@@ -23,7 +22,7 @@ export default function HomeView() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
   const activeLinksCount = projectDetail?.length ?? 0;
-  const totalClicksSimulated = (projectDetail || []).reduce(
+  const estimatedUniqueBrowsersAcrossLinks = (projectDetail || []).reduce(
     (acc, curr) => acc + (curr.uniqueViews ?? 0),
     0
   );
@@ -65,21 +64,21 @@ export default function HomeView() {
 
       {/* Stats Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-        {/* Card 1: Total Clicks */}
+        {/* Card 1: Estimated unique browsers */}
         <div className="p-6 rounded-2xl border border-[#e6e3da] dark:border-[#232329] bg-white dark:bg-[#121215] shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] font-mono uppercase text-[#6e6d66] dark:text-[#8e8d86]">
-              Total Invocations
+              Estimated Unique Browsers
             </span>
             <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
               <MousePointerClick size={15} />
             </div>
           </div>
           <div className="font-serif text-3xl sm:text-4xl font-normal text-[#141413] dark:text-[#f5f5f2] tracking-tight">
-            {totalClicksSimulated > 0 ? totalClicksSimulated.toLocaleString() : "2,077"}
+            {estimatedUniqueBrowsersAcrossLinks.toLocaleString()}
           </div>
-          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1 mt-2">
-            <TrendingUp size={12} /> +14.2% activity this week
+          <div className="text-[11px] text-[#6e6d66] dark:text-[#8e8d86] font-mono mt-2">
+            Sum of per-link estimates; browsers may overlap
           </div>
         </div>
 

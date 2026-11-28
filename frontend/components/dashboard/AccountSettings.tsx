@@ -4,7 +4,7 @@ import axios from "axios";
 import { Lock, Shield, CheckCircle2, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { BACKEND_URL } from "@/lib/backend";
+import { api } from "@/lib/backend";
 
 export default function AccountSettings() {
   const { user, checkAuth } = useAuth();
@@ -30,10 +30,9 @@ export default function AccountSettings() {
 
     setIsSaving(true);
     try {
-      await axios.put(
-        `${BACKEND_URL}/user/password`,
+      await api.put(
+        "/user/password",
         { password },
-        { withCredentials: true },
       );
       await checkAuth();
       setPassword("");

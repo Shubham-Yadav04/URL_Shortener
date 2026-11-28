@@ -6,11 +6,9 @@ import {
   Copy,
   Check,
   Globe,
-  Smartphone,
   MousePointerClick,
   Sparkles,
   ArrowRight,
-  ExternalLink,
   Laptop,
   Users,
 } from "lucide-react";
@@ -19,7 +17,7 @@ import { useAnalytic } from "@/context/AnalyticContext";
 import { useAuth, ProjectDetail } from "@/context/AuthContext";
 import DetailedAnalyticsView from "@/components/dashboard/DetailedAnalyticsView";
 import Last7DaysBarGraph from "@/components/dashboard/Last7DaysBarGraph";
-import { BACKEND_URL } from "@/lib/backend";
+import { api } from "@/lib/backend";
 
 interface AnalyticsData {
   id: string;
@@ -42,16 +40,10 @@ export default function AnalyticsView({ id }: { id: string }) {
     const fetchProjectData = async () => {
       try {
         const [summaryResponse, mappingResponse] = await Promise.all([
-          fetch(`${BACKEND_URL}/analytic/summary/${id}`, { credentials: "include" }),
-          fetch(`${BACKEND_URL}/mapping/${id}`, { credentials: "include" }),
+          api.get(`/analytic/summary/${id}`),
+          api.get(`/mapping/${id}`),
         ]);
-        if (!summaryResponse.ok || !mappingResponse.ok) {
-          throw new Error("Unable to load this link's analytics.");
-        }
-        const [summary, mapping] = await Promise.all([
-          summaryResponse.json(),
-          mappingResponse.json(),
-        ]);
+        const [summary, mapping] = [summaryResponse.data, mappingResponse.data];
         const data: AnalyticsData = {
           ...summary,
           ...mapping,
@@ -144,17 +136,17 @@ export default function AnalyticsView({ id }: { id: string }) {
               </p>
             </div>
 
-            {/* Unique Visitors */}
+            {/* Estimated unique visitors */}
             <div className="p-5 rounded-2xl border border-[#e6e3da] dark:border-[#232329] bg-white dark:bg-[#121215] shadow-xs">
               <div className="flex items-center justify-between text-[#6e6d66] dark:text-[#8e8d86] text-xs font-mono mb-2">
-                <span className="uppercase">Unique Visitors</span>
+                <span className="uppercase">Estimated Unique Visitors</span>
                 <Users size={15} />
               </div>
               <div className="font-serif text-3xl sm:text-4xl font-normal text-[#141413] dark:text-[#f5f5f2] tracking-tight">
                 {(urlData.uniqueViews || 0).toLocaleString()}
               </div>
               <p className="text-[11px] text-[#8e8d86] font-mono mt-1">
-                HyperLogLog probabilistic card
+                Approximate browser count
               </p>
             </div>
 
