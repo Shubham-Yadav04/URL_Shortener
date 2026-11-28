@@ -19,6 +19,7 @@ public class VisitorCookieService {
     private static final Pattern VISITOR_ID_PATTERN = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final String cookieName;
+    private final JwtService jwtService;
     private final long maxAgeSeconds;
     private final boolean secure;
     private final String sameSite;
@@ -29,7 +30,8 @@ public class VisitorCookieService {
             @Value("${app.visitor-cookie.max-age-seconds:31536000}") long maxAgeSeconds,
             @Value("${app.visitor-cookie.secure:${app.cookie.secure:false}}") boolean secure,
             @Value("${app.visitor-cookie.same-site:${app.cookie.same-site:Lax}}") String sameSite,
-            @Value("${app.visitor-cookie.path:/}") String path) {
+            @Value("${app.visitor-cookie.path:/}") String path,
+            JwtService jwtService) {
         if (maxAgeSeconds <= 0) {
             throw new IllegalArgumentException("Visitor cookie lifetime must be positive");
         }
@@ -45,19 +47,24 @@ public class VisitorCookieService {
             throw new IllegalArgumentException("Visitor cookie path must be an absolute path");
         }
         this.cookieName = cookieName;
+        this.jwtService = jwtService;
         this.maxAgeSeconds = maxAgeSeconds;
         this.secure = secure;
         this.sameSite = normalizeSameSite(sameSite);
         this.path = path;
     }
 
-    public String resolveVisitorId(HttpServletRequest request, HttpServletResponse response) {
-        String visitorId = findValidVisitorId(request.getCookies());
-        if (visitorId == null) {
+    public VisitorIdentity resolveVisitor(HttpServletRequest request, HttpServletResponse response) {
+        String cookieValue = findVisitorCookie(request.getCookies());
+        String visitorId = cookieValue == null ? null : jwtService.extractVisitorId(cookieValue);
+        boolean invalidPresentedCookie = cookieValue != null
+                && (visitorId == null || !isValidVisitorId(visitorId));
+        if (visitorId == null || !isValidVisitorId(visitorId)) {
             visitorId = generateVisitorId();
         }
 
-        ResponseCookie cookie = ResponseCookie.from(cookieName, visitorId)
+        String signedToken = jwtService.generateVisitorToken(visitorId, maxAgeSeconds);
+        ResponseCookie cookie = ResponseCookie.from(cookieName, signedToken)
                 .httpOnly(true)
                 .secure(secure)
                 .sameSite(sameSite)
@@ -65,15 +72,15 @@ public class VisitorCookieService {
                 .maxAge(Duration.ofSeconds(maxAgeSeconds))
                 .build();
         response.addHeader("Set-Cookie", cookie.toString());
-        return visitorId;
+        return new VisitorIdentity(visitorId, !invalidPresentedCookie);
     }
 
-    private String findValidVisitorId(Cookie[] cookies) {
+    private String findVisitorCookie(Cookie[] cookies) {
         if (cookies == null) {
             return null;
         }
         for (Cookie cookie : cookies) {
-            if (cookieName.equals(cookie.getName()) && isValidVisitorId(cookie.getValue())) {
+            if (cookieName.equals(cookie.getName())) {
                 return cookie.getValue();
             }
         }
@@ -108,4 +115,6 @@ public class VisitorCookieService {
         }
         return "Lax";
     }
+
+    public record VisitorIdentity(String id, boolean countVisit) {}
 }

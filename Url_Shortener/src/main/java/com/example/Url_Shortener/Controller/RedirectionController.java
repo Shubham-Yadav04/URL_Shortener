@@ -47,12 +47,12 @@ public class RedirectionController {
         String country = requestService.resolveCountry(request);
         String device = requestService.resolveDeviceType(request);
         String referrer = request.getHeader("Referer");
-        String visitorId = visitorCookieService.resolveVisitorId(request, response);
-        recordRedirect(details.getMappingId(), visitorId, country, device, referrer);
+        VisitorCookieService.VisitorIdentity visitor = visitorCookieService.resolveVisitor(request, response);
+        recordRedirect(details.getMappingId(), visitor, country, device, referrer);
         return "redirect:" + details.getLongUrl();
     }
 
-    private void recordRedirect(Long mappingId, String visitorId,
+    private void recordRedirect(Long mappingId, VisitorCookieService.VisitorIdentity visitor,
                                 String country, String device, String referrer) {
         redirectProducer.produceRedirect(KafkaDTO.builder()
                 .mappingId(mappingId)
@@ -61,6 +61,8 @@ public class RedirectionController {
                 .country(country)
                 .referrer(referrer)
                 .build());
-        uniqueViewService.record(mappingId, visitorId);
+        if (visitor.countVisit()) {
+            uniqueViewService.record(mappingId, visitor.id());
+        }
     }
 }

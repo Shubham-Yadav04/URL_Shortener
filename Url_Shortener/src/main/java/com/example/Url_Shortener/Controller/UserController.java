@@ -19,7 +19,9 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/user")
@@ -38,6 +40,22 @@ public class UserController {
     @GetMapping("/health-check")
     public String healthCheck(){
         return "user controllers working";
+    }
+
+    @GetMapping("/csrf")
+    public ResponseEntity<Map<String, String>> csrfToken(CsrfToken csrfToken) {
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(Map.of("token", csrfToken.getToken(), "headerName", csrfToken.getHeaderName()));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
+        String refreshToken = findCookie(request, "refreshToken");
+        if (!successHandler.rotateRefreshToken(response, refreshToken)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.noContent().build();
     }
     @GetMapping("/me")
     public ResponseEntity<AuthenticatedUserDTO> isAuthenticated(
@@ -77,16 +95,7 @@ public class UserController {
     public ResponseEntity<Void> logout(@AuthenticationPrincipal CustomUserDetails user,
                                        HttpServletRequest request,
                                        HttpServletResponse response) {
-        String refreshToken = null;
-        if (request.getCookies() != null) {
-            for (Cookie cookie : request.getCookies()) {
-                if ("refreshToken".equals(cookie.getName())) {
-                    refreshToken = cookie.getValue();
-                    break;
-                }
-            }
-        }
-        successHandler.handleLogout(response, refreshToken, user.getId());
+        successHandler.handleLogout(response, findCookie(request, "refreshToken"), user.getId());
         SecurityContextHolder.clearContext();
         return ResponseEntity.noContent().build();
     }
@@ -112,5 +121,17 @@ public class UserController {
                 .email(user.getEmail())
                 .hasPassword(user.getPassword() != null && !user.getPassword().isBlank())
                 .build();
+    }
+
+    private String findCookie(HttpServletRequest request, String name) {
+        if (request.getCookies() == null) {
+            return null;
+        }
+        for (Cookie cookie : request.getCookies()) {
+            if (name.equals(cookie.getName())) {
+                return cookie.getValue();
+            }
+        }
+        return null;
     }
 }

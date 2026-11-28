@@ -91,12 +91,12 @@ public class UrlSecurityController {
         String country = requestService.resolveCountry(request);
         String device = requestService.resolveDeviceType(request);
         String referrer = request.getHeader("Referer");
-        String visitorId = visitorCookieService.resolveVisitorId(request, response);
-        recordRedirect(mapping, visitorId, country, device, referrer);
+        VisitorCookieService.VisitorIdentity visitor = visitorCookieService.resolveVisitor(request, response);
+        recordRedirect(mapping, visitor, country, device, referrer);
         response.sendRedirect(mapping.getLongUrl().toString());
     }
 
-    private void recordRedirect(UrlMapping mapping, String visitorId,
+    private void recordRedirect(UrlMapping mapping, VisitorCookieService.VisitorIdentity visitor,
                                 String country, String device, String referrer) {
         redirectProducer.produceRedirect(KafkaDTO.builder()
                 .mappingId(mapping.getMappingId())
@@ -105,6 +105,8 @@ public class UrlSecurityController {
                 .country(country)
                 .referrer(referrer)
                 .build());
-        uniqueViewService.record(mapping.getMappingId(), visitorId);
+        if (visitor.countVisit()) {
+            uniqueViewService.record(mapping.getMappingId(), visitor.id());
+        }
     }
 }

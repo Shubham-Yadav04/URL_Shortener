@@ -11,6 +11,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
+import jakarta.annotation.PostConstruct;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -18,12 +19,19 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.HexFormat;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 @Component
 public class CustomAuthSuccessHandler implements AuthenticationSuccessHandler {
+    private static final long REFRESH_REUSE_GRACE_SECONDS = 10;
+
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtService jwtService;
@@ -90,15 +98,21 @@ public class CustomAuthSuccessHandler implements AuthenticationSuccessHandler {
         handleLogin(response,user);
         response.sendRedirect(frontendUrl + "/dashboard");
     }
+    @Transactional
     public void handleLogin(HttpServletResponse response, User user) {
+        issueSession(response, user, UUID.randomUUID().toString());
+    }
+
+    private void issueSession(HttpServletResponse response, User user, String familyId) {
             String email = user.getEmail();
-            String accessToken = jwtService.generateToken(email, accessTokenExpiry * 1000L);
-            String refreshTokenValue = jwtService.generateToken(email, refreshTokenExpiry * 1000L);
+            String accessToken = jwtService.generateToken(email, accessTokenExpiry * 1000L, "access");
+            String refreshTokenValue = jwtService.generateToken(email, refreshTokenExpiry * 1000L, "refresh");
             RefreshToken refreshToken = new RefreshToken();
-            refreshToken.setToken(refreshTokenValue);
+            refreshToken.setTokenHash(hashToken(refreshTokenValue));
             refreshToken.setUser(user);
             refreshToken.setExpiryDate(Instant.now().plusSeconds(refreshTokenExpiry));
             refreshToken.setRevoked(false);
+            refreshToken.setFamilyId(familyId);
 
             refreshTokenRepository.save(refreshToken);
             ResponseCookie accessCookie = ResponseCookie.from("accessToken", accessToken)
@@ -122,16 +136,94 @@ public class CustomAuthSuccessHandler implements AuthenticationSuccessHandler {
     }
 
     @Transactional
+    public boolean rotateRefreshToken(HttpServletResponse response, String refreshTokenValue) {
+        if (refreshTokenValue == null || refreshTokenValue.isBlank()) {
+            expireSessionCookies(response);
+            return false;
+        }
+
+        RefreshToken storedToken = refreshTokenRepository.findByTokenHashForUpdate(hashToken(refreshTokenValue));
+        if (storedToken == null) {
+            expireSessionCookies(response);
+            return false;
+        }
+
+        if (storedToken.isRevoked()) {
+            Instant revokedAt = storedToken.getRevokedAt();
+            if (revokedAt == null
+                    || !revokedAt.isAfter(Instant.now().minusSeconds(REFRESH_REUSE_GRACE_SECONDS))) {
+                revokeFamily(storedToken.getFamilyId());
+                expireSessionCookies(response);
+            }
+            return false;
+        }
+
+        if (storedToken.getExpiryDate() == null
+                || !storedToken.getExpiryDate().isAfter(Instant.now())
+                || !jwtService.isValidToken(refreshTokenValue, storedToken.getUser().getEmail(), "refresh")) {
+            storedToken.setRevoked(true);
+            storedToken.setRevokedAt(Instant.now());
+            refreshTokenRepository.save(storedToken);
+            expireSessionCookies(response);
+            return false;
+        }
+
+        storedToken.setRevoked(true);
+        storedToken.setRevokedAt(Instant.now());
+        refreshTokenRepository.save(storedToken);
+        issueSession(response, storedToken.getUser(), storedToken.getFamilyId());
+        return true;
+    }
+
+    @Transactional
     public void handleLogout(HttpServletResponse response, String refreshTokenValue, String userId) {
         if (refreshTokenValue != null) {
-            RefreshToken token = refreshTokenRepository.findByTokenEager(refreshTokenValue);
+            RefreshToken token = refreshTokenRepository.findByTokenHash(hashToken(refreshTokenValue));
             if (token != null && token.getUser().getUserId().equals(userId)) {
                 token.setRevoked(true);
+                token.setRevokedAt(Instant.now());
                 refreshTokenRepository.save(token);
             }
         }
+        expireSessionCookies(response);
+    }
+
+    private void revokeFamily(String familyId) {
+        if (familyId == null) {
+            return;
+        }
+        for (RefreshToken token : refreshTokenRepository.findActiveByFamilyId(familyId)) {
+            token.setRevoked(true);
+        }
+        refreshTokenRepository.flush();
+    }
+
+    @PostConstruct
+    void migrateLegacyRefreshTokens() {
+        java.util.List<RefreshToken> legacyTokens = new java.util.ArrayList<>();
+        for (RefreshToken token : refreshTokenRepository.findLegacyRawTokens()) {
+            token.setTokenHash(hashToken(token.getTokenHash()));
+            token.setRevoked(true);
+            token.setRevokedAt(Instant.now());
+            legacyTokens.add(token);
+        }
+        refreshTokenRepository.saveAll(legacyTokens);
+        refreshTokenRepository.flush();
+    }
+
+    private void expireSessionCookies(HttpServletResponse response) {
         response.addHeader("Set-Cookie", expiredCookie("accessToken").toString());
         response.addHeader("Set-Cookie", expiredCookie("refreshToken").toString());
+    }
+
+    private String hashToken(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
     }
 
     private ResponseCookie expiredCookie(String name) {

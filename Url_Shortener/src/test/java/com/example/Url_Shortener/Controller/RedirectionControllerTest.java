@@ -6,6 +6,7 @@ import com.example.Url_Shortener.Services.RedirectProducer;
 import com.example.Url_Shortener.Services.RequestService;
 import com.example.Url_Shortener.Services.UniqueViewService;
 import com.example.Url_Shortener.Services.VisitorCookieService;
+import com.example.Url_Shortener.Services.JwtService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import java.lang.reflect.Field;
 
 class RedirectionControllerTest {
 
@@ -27,6 +29,7 @@ class RedirectionControllerTest {
     private MappingService mappingService;
     private HyperLogLogOperations<String, String> hyperLogLog;
     private MockMvc mockMvc;
+    private JwtService jwtService;
 
     @SuppressWarnings("unchecked")
     @BeforeEach
@@ -40,8 +43,9 @@ class RedirectionControllerTest {
         hyperLogLog = mock(HyperLogLogOperations.class);
         when(redisTemplate.opsForHyperLogLog()).thenReturn(hyperLogLog);
         UniqueViewService uniqueViewService = new UniqueViewService(redisTemplate);
+        jwtService = createJwtService();
         VisitorCookieService visitorCookieService =
-                new VisitorCookieService("visitor_id", 86400, true, "Lax", "/");
+                new VisitorCookieService("visitor_id", 86400, true, "Lax", "/", jwtService);
 
         RedisMappingDTO details = RedisMappingDTO.builder()
                 .mappingId(73L)
@@ -70,10 +74,11 @@ class RedirectionControllerTest {
                 .andReturn()
                 .getResponse()
                 .getHeader("Set-Cookie");
-        String firstVisitorId = cookieValue(firstCookie);
+        String firstVisitorToken = cookieValue(firstCookie);
+        String firstVisitorId = jwtService.extractVisitorId(firstVisitorToken);
 
         mockMvc.perform(get("/r/short-code")
-                        .cookie(new Cookie("visitor_id", firstVisitorId)))
+                        .cookie(new Cookie("visitor_id", firstVisitorToken)))
                 .andExpect(status().isFound())
                 .andExpect(redirectedUrl(DESTINATION));
 
@@ -83,12 +88,24 @@ class RedirectionControllerTest {
                 .andReturn()
                 .getResponse()
                 .getHeader("Set-Cookie");
-        String secondVisitorId = cookieValue(secondCookie);
+        String secondVisitorId = jwtService.extractVisitorId(cookieValue(secondCookie));
 
         assertNotEquals(firstVisitorId, secondVisitorId);
         verify(hyperLogLog).add("analytics:unique:link:73", secondVisitorId);
         verify(hyperLogLog, times(2)).add("analytics:unique:link:73", firstVisitorId);
         verify(mappingService, times(3)).getRedirectDetails("short-code");
+    }
+
+    @Test
+    void forgedVisitorCookieIsReplacedAndExcludedFromUniqueCount() throws Exception {
+        mockMvc.perform(get("/r/short-code")
+                        .cookie(new Cookie("visitor_id", "A".repeat(43))))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl(DESTINATION))
+                .andExpect(header().string("Set-Cookie",
+                        org.hamcrest.Matchers.containsString("visitor_id=")));
+
+        verify(hyperLogLog, never()).add(eq("analytics:unique:link:73"), anyString());
     }
 
     @Test
@@ -106,5 +123,20 @@ class RedirectionControllerTest {
     private String cookieValue(String setCookieHeader) {
         assertNotNull(setCookieHeader);
         return setCookieHeader.substring("visitor_id=".length(), setCookieHeader.indexOf(';'));
+    }
+
+    private static JwtService createJwtService() {
+        JwtService service = new JwtService();
+        try {
+            Field secret = JwtService.class.getDeclaredField("secret");
+            secret.setAccessible(true);
+            secret.set(service, "unit-test-secret-with-more-than-32-bytes");
+            Field visitorSecret = JwtService.class.getDeclaredField("visitorCookieSecret");
+            visitorSecret.setAccessible(true);
+            visitorSecret.set(service, "unit-test-visitor-secret-more-than-32-bytes");
+            return service;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 }
